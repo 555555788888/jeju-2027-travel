@@ -32,7 +32,7 @@ const str=(v,d)=>typeof v==='string'&&v.trim()?v.trim():d;
 const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 const DEFAULT={version:1,updatedAt:null,budget:1500000,package:{flights:'7C711 / 7C706',hotel:'감성제주스테이\n스위트룸 111호',total:483600},expenses:[{id:'exp-package',name:'항공 & 숙소',amount:483600},{id:'exp-car',name:'렌트카',amount:118600}],car:{company:'보고타렌트카',model:'2022 더뉴그랜저 LPG · 완전면책',start:'1/27 10:00',end:'1/29 17:00',cost:118600},days:['08:05 대구 → 제주 (7C711)\n10:00 렌트카 대여 · 보고타렌트카\n숙소 체크인 · 세부 일정 미정','제주올패스 48시간으로 주요 관광지\n맛집 후보 · 양가형제노형 / 고우니 제주를 담다\n세부 일정 미정','숙소 체크아웃 · 세부 일정 미정\n17:00 렌트카 반납\n18:10 제주 → 대구 (7C706)'],notice:''};
 let data=structuredClone(DEFAULT),remoteSha=null,remoteUpdatedAt=0,unlocked=false;
-let pat=localStorage.getItem(PAT_KEY)||'',commitTimer=null,commitChain=Promise.resolve(),dirty=false,recheckTimer=null,toastTimer=null,lastSaveKind='';
+let pat=localStorage.getItem(PAT_KEY)||'',commitTimer=null,commitChain=Promise.resolve(),dirty=false,recheckTimer=null,toastTimer=null;
 
 function normalize(raw){
   const d=structuredClone(DEFAULT);
@@ -114,7 +114,7 @@ function ghHeaders(){return{Authorization:'Bearer '+pat,Accept:'application/vnd.
 
 function persist(delay,opts){
   if(!opts||opts.touch!==false)data.updatedAt=new Date().toISOString();
-  dirty=true;lastSaveKind=(opts&&opts.kind)||'';
+  dirty=true;
   render();writeCache(false);renderPat();
   if(commitTimer){clearTimeout(commitTimer);commitTimer=null}
   if(!pat){
