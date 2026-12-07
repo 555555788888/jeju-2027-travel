@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "algo": "PBKDF2-HMAC-SHA256:310000 + AES-256-GCM",
+ "salt": "mquimBccJP+2CNotTnm1yQ==",
+ "items": [
+  {
+   "id": "trip",
+   "label": "트립닷컴 항공 + 호텔",
+   "caption": "제주항공 7C711 · 7C706 + 감성제주스테이 스위트룸 111호 · 483,600원",
+   "file": "trip.json",
+   "mime": "image/jpeg",
+   "w": 900,
+   "h": 1038
+  },
+  {
+   "id": "car1",
+   "label": "찜카 예약 완료",
+   "caption": "쏘나타 디 엣지 · 1/27 10:00 대여 ~ 1/29 17:00 반납 · 완전면책",
+   "file": "car1.json",
+   "mime": "image/jpeg",
+   "w": 900,
+   "h": 1856
+  },
+  {
+   "id": "car2",
+   "label": "찜카 결제 정보",
+   "caption": "상품가 115,800원 − 포인트 4,500원 = 최종 결제 111,300원",
+   "file": "car2.json",
+   "mime": "image/jpeg",
+   "w": 900,
+   "h": 1856
+  }
+ ]
+}
