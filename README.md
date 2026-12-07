@@ -4,6 +4,7 @@
 ## 구조
 - `index.html` — 화면. 예약번호는 PBKDF2 + AES-GCM 암호문만 들어 있고, 비밀번호 입력 시 브라우저에서 복호화돼 모자이크가 풀립니다(복사 버튼 포함).
 - `data/travel.json` — 예산·지출·렌터카·1~3일차 일정·공지. 페이지가 열릴 때 `./data/travel.json?t=...`로 불러와 그립니다.
+- `data/receipts.enc.json` — 예약 확인 사진 3장(트립닷컴 항공+호텔 1장, 찜카 렌터카 2장). **평문 이미지는 저장소에 없다.** 리사이즈한 JPEG를 `[4바이트 헤더 길이][헤더 JSON][JPEG 바이트…]` 한 덩어리로 묶어 `data/receipts.enc.json`의 예약번호와 같은 비밀번호·같은 방식(PBKDF2-HMAC-SHA256 310,000회 + AES-256-GCM)으로 암호화해 두고, 잠금을 풀면 브라우저 메모리에서만 복호화해 blob URL로 그립니다(가리면 즉시 revoke). 원본 캡처는 `attachments/`에만 있고 저장소에는 올리지 않습니다.
 - `robots.txt` — `Disallow: /` (검색엔진 차단, 링크로만 접근)
 
 ## 관리자 저장 방식
