@@ -1,7 +1,7 @@
 {
  "v": 1,
  "algo": "PBKDF2-HMAC-SHA256:310000 + AES-256-GCM",
- "salt": "mquimBccJP+2CNotTnm1yQ==",
+ "salt": "BA18iaCFopNYKiS9sX5z+A==",
  "items": [
   {
    "id": "trip",

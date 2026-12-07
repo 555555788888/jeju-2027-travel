@@ -362,13 +362,13 @@ const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
    사진마다 따로 암호화해 두고(한 salt, 사진별 IV), 잠금을 풀었을 때만 브라우저 메모리에서 복호화해
    blob URL로 그린다. 도착하는 대로 한 장씩 보여 주고, 가리면 즉시 revoke 한다. */
 const RECEIPT_DIR='data/receipts/';
-let receiptUrls=[],photosShown=false,photoToken=0;
+let receiptUrls=[],photosShown=false,photoToken=0,photoBusy=false,sessionPw=null;
 function withTimeout(p,ms){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))])}
-async function getJson(url,tries){
+async function getJson(url,tries,ms){
   let last=null;
   for(let i=0;i<(tries||2);i++){
     try{
-      const r=await withTimeout(fetch(url+(url.indexOf('?')>-1?'&':'?')+'t='+Date.now()+'-'+i,{cache:'no-store'}),10000);
+      const r=await withTimeout(fetch(url+(url.indexOf('?')>-1?'&':'?')+'t='+Date.now()+'-'+i,{cache:'no-store'}),ms||9000);
       if(!r.ok)throw new Error('HTTP '+r.status);
       return await r.json();
     }catch(e){last=e}
@@ -413,31 +413,36 @@ function fillCard(card,it,url){
   if(it.caption){const sm=document.createElement('small');sm.textContent=it.caption;card.cap.append(sm)}
   card.btn.addEventListener('click',()=>openPhoto(url,it.label||'예약 확인 사진',it.caption||''));
 }
-async function openReceipts(pw){
-  if(photosShown)return;
+async function openReceipts(pw,retry){
+  if(pw)sessionPw=pw;
+  pw=sessionPw;
+  if(!pw||photosShown||photoBusy)return;
+  photoBusy=true;
   clearPhotos();
   const token=photoToken;
   ['#tripLock','#carLock'].forEach(s=>{const el=$(s);if(el)el.hidden=true});
-  photoState('busy','사진을 여는 중…');
+  photoState('busy',retry?'사진을 다시 여는 중…':'사진을 여는 중…');
   let index=null,key=null;
   try{
     index=await getJson(RECEIPT_DIR+'index.json');
     if(!index||!index.salt||!Array.isArray(index.items)||!index.items.length)throw new Error('형식 오류');
     key=await deriveKey(pw,index.salt);
   }catch(e){
+    photoBusy=false;
     if(token===photoToken)photoState('err','예약 확인 사진을 열지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');
     return;
   }
-  if(token!==photoToken)return;
+  if(token!==photoToken){photoBusy=false;return}
   ['#tripPhotos','#carPhotos'].forEach(s=>{const g=$(s);if(g)g.replaceChildren()});
-  photosShown=true;
-  await Promise.all(index.items.map(async it=>{
-    const group=/^car/.test(it.id||'')?$('#carPhotos'):$('#tripPhotos');
-    if(!group)return;
-    const card=photoCard(it);
-    group.append(card.btn);
+  const cards=index.items.map(it=>({it,card:photoCard(it)}));
+  cards.forEach(({it,card})=>{const g=/^car/.test(it.id||'')?$('#carPhotos'):$('#tripPhotos');if(g)g.append(card.btn)});
+  photosShown=true;photoBusy=false;
+  let failed=0;
+  /* 사진은 한 장씩 차례로 받는다. 동시에 여러 개를 받으면 느린 네트워크에서 멈추는 경우가 있어서. */
+  for(const {it,card} of cards){
+    if(token!==photoToken)return;
     try{
-      const box=await getJson(RECEIPT_DIR+(it.file||it.id+'.json'));
+      const box=await getJson(RECEIPT_DIR+(it.file||it.id+'.json'),2);
       if(token!==photoToken)return;
       if(!box||!box.i||!box.c)throw new Error('형식 오류');
       const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(box.i)},key,b64(box.c)));
@@ -446,11 +451,21 @@ async function openReceipts(pw){
       receiptUrls.push(url);
       fillCard(card,it,url);
     }catch(e){
+      failed++;
       if(token!==photoToken)return;
       card.cap.replaceChildren();
       card.cap.textContent=(it.label||'예약 확인 사진')+' · 사진을 열지 못했어요';
     }
-  }));
+  }
+  if(failed&&token===photoToken){
+    const box=$('#tripPhotos');if(!box)return;
+    const p=document.createElement('p');p.className='receipt-error';
+    const b=document.createElement('button');b.type='button';b.className='btn secondary';b.textContent='사진 다시 열기';
+    b.style.marginLeft='8px';b.style.padding='4px 10px';b.style.fontSize='12px';
+    b.addEventListener('click',()=>openReceipts(null,true));
+    p.append(document.createTextNode('일부 사진을 열지 못했어요.'),b);
+    box.append(p);
+  }
 }
 let busy=false,fails=0,blockedUntil=0;
 async function deriveKey(pw,salt){const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(salt),iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])}
@@ -458,7 +473,7 @@ async function unseal(pw,box){const k=await deriveKey(pw,box.s);const pt=await c
 const isOpen=()=>$('#revealBtn').dataset.open==='1';
 function setOpen(on){$('#revealBtn').dataset.open=on?'1':'0';$('#revealBtn').textContent=on?'🙈 예약번호 가리기':'🔒 예약번호 보기';$('#rnoHint').innerHTML=on?'🔒 예약번호와 예약 확인 사진이 보이는 중이에요. <b>예약번호 가리기</b>를 누르거나 새로고침하면 다시 가려져요.':'🔒 예약번호는 가려져 있어요. 오른쪽 위 <b>예약번호 보기</b>를 누르거나 가려진 번호를 눌러 비밀번호를 입력하면 예약 확인 사진까지 이 브라우저에서만 잠깐 풀려요.'}
 function copyButtons(on){['#copyAir','#copyCar'].forEach(sel=>{const b=$(sel);b.hidden=!on;b.textContent='복사';b.className='rno-copy';clearTimeout(b._t)})}
-function mask(){Object.entries(FIELDS).forEach(([k,sel])=>{const el=$(sel);el.textContent='••••••';el.classList.remove('open');el.setAttribute('aria-label','가려진 예약번호, 눌러서 보기')});copyButtons(false);setOpen(false);clearPhotos()}
+function mask(){Object.entries(FIELDS).forEach(([k,sel])=>{const el=$(sel);el.textContent='••••••';el.classList.remove('open');el.setAttribute('aria-label','가려진 예약번호, 눌러서 보기')});copyButtons(false);setOpen(false);clearPhotos();sessionPw=null}
 function ask(){$('#revealError').textContent='';$('#revealPassword').value='';const now=Date.now();if(now<blockedUntil){$('#revealError').textContent='잠시 후 다시 시도해 주세요. ('+Math.ceil((blockedUntil-now)/1000)+'초)';}$('#reveal').showModal();setTimeout(()=>$('#revealPassword').focus(),60)}
 async function copyText(text){
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch(e){}
